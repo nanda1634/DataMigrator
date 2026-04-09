@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>DataMigrate Pro | Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        /* Restored Original Dashboard Styles */
+        .dashboard-container { width: 90%; margin: auto; padding-bottom: 50px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 30px; }
+        
+        .status-card { background: #1e293b; padding: 20px; border-radius: 10px; border-top: 4px solid #38bdf8; text-align: center; position: relative; }
+        .status-label { font-size: 0.8rem; font-weight: bold; margin-top: 10px; display: block; }
+        .status-online { color: #10b981; }
+        
+        .tile { background: #1e293b; padding: 40px 20px; border-radius: 15px; text-align: center; cursor: pointer; transition: 0.3s; border: 1px solid #334155; }
+        .tile:hover { transform: translateY(-5px); border-color: #38bdf8; background: #253345; }
+        .tile-icon { font-size: 3rem; margin-bottom: 15px; display: block; }
+
+        .btn-add { background: #38bdf8; color: #0f172a; border: none; padding: 10px 20px; border-radius: 5px; font-weight: bold; cursor: pointer; float: right; }
+        .header-flex { display: flex; justify-content: space-between; align-items: center; margin: 20px 0; }
+        
+        .task-window { background: #1e293b; border: 2px solid #38bdf8; padding: 30px; border-radius: 15px; margin: 20px 0; position: relative; }
+        .btn-close { position: absolute; top: 15px; right: 15px; background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer; width: auto; }
+        
+        .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); }
+        .modal-content { background: #1e293b; margin: 10% auto; padding: 30px; border-radius: 10px; width: 450px; border: 1px solid #38bdf8; }
+
+        /* Password Toggle UI Fix */
+        .password-wrapper { position: relative; width: 100%; }
+        .password-wrapper input { width: 100%; padding-right: 40px !important; box-sizing: border-box; }
+        .toggle-icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); cursor: pointer; font-size: 1.2rem; z-index: 10; color: #94a3b8; }
+        
+        textarea { width: 100%; background: #0f172a; color: white; border: 1px solid #334155; padding: 10px; margin: 8px 0; font-family: monospace; }
+        .hidden { display: none !important; }
+        .form-flex { display: flex; gap: 20px; }
+        .form-flex > div { flex: 1; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="logo">🚀 DataMigrate Pro</div>
+    <div class="nav-links">
+        <span id="user-display">👤 {{ username }}</span>
+        <button onclick="location.href='/login'" style="width:auto; padding: 5px 15px; background:#ef4444;">Logout</button>
+    </div>
+</nav>
+
+<div class="dashboard-container">
+    
+    <div class="header-flex">
+        <h2>🔌 Connection Registry</h2>
+    </div>
+    
+    <div class="grid-4" id="connection-grid">
+        <div class="status-card add-tile" onclick="openAppPicker()">
+            <span style="font-size: 3rem; color: #38bdf8;">+</span>
+            <span class="status-label">Add Connection</span>
+        </div>
+    </div>
+
+    <h2 style="margin-top:40px;">🚀 Quick Start Tasks</h2>
+    <div class="grid-3">
+        <div class="tile" onclick="openTask('db_to_db')">
+            <span class="tile-icon">🔄</span>
+            <h3>DB to DB Sync</h3>
+            <p>Direct migration between SQL engines</p>
+        </div>
+        <div class="tile" onclick="openTask('s3_to_db')">
+            <span class="tile-icon">☁️</span>
+            <h3>S3 to Database</h3>
+            <p>Load Cloud files into your Warehouse</p>
+        </div>
+        <div class="tile" onclick="openTask('local_file')">
+            <span class="tile-icon">📁</span>
+            <h3>Local File Load</h3>
+            <p>Upload CSV/Excel/Parquet directly</p>
+        </div>
+    </div>
+
+    <div id="active-task-window" class="task-window hidden">
+        <button class="btn-close" onclick="closeTask()">×</button>
+        <div id="task-form-content"></div>
+    </div>
+
+    <div class="card" style="margin-top: 40px;">
+        <h2>📊 Recent Activity</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Job ID</th>
+                    <th>Status</th>
+                    <th>Description</th>
+                    <th>Result</th>
+                </tr>
+            </thead>
+            <tbody id="job-history-body">
+                {% for job in jobs %}
+                <tr>
+                    <td>{{ job.job_id }}</td>
+                    <td class="{{ job.status }}">{{ job.status }}</td>
+                    <td>{{ job.description }}</td>
+                    <td>{{ job.result or "⏳ Processing..." }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="appPickerModal" class="modal">
+    <div class="modal-content">
+        <h3>Select Application to Connect</h3>
+        <div class="app-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0;">
+            <div class="tile" style="padding: 20px;" onclick="openRoleForm('MySQL')">MySQL</div>
+            <div class="tile" style="padding: 20px;" onclick="openRoleForm('PostgreSQL')">PostgreSQL</div>
+            <div class="tile" style="padding: 20px;" onclick="openRoleForm('Snowflake')">Snowflake</div>
+            <div class="tile" style="padding: 20px;" onclick="openRoleForm('S3 Cloud')">AWS S3</div>
+        </div>
+        <button type="button" onclick="closeAppPicker()" style="background:#475569;">Cancel</button>
+    </div>
+</div>
+
+<div id="roleModal" class="modal">
+    <div class="modal-content">
+        <h3 id="modal-app-title">Connect</h3>
+        <form id="add-role-form">
+            <input name="display_name" placeholder="Connection Name (e.g. Prod_Postgres)" required
+            style="width: 100%; margin-bottom: 10px; padding: 10px; border-radius: 5px;">
+            
+            <input type="hidden" id="selected-app-type" name="app_type">
+            <input type="hidden" name="username" value="{{ username }}">
+            <button type="submit">Save Connection</button>
+        </form>
+    </div>
+</div>
+            
+            <div id="iam-fields" class="hidden">
+                <input name="role_arn" placeholder="IAM Role ARN">
+                <input name="external_id" placeholder="External ID">
+            </div>
+
+            <div id="db-fields" class="hidden">
+                <input name="db_host" placeholder="Host">
+                <input name="db_user" placeholder="Username">
+                <div class="password-wrapper">
+                    <input name="db_pass" type="password" id="reg_p" placeholder="Password">
+                    <span class="toggle-icon" onclick="togglePassword('reg_p')">👁️</span>
+                </div>
+                <input name="db_name" placeholder="Database Name">
+            </div>
+
+            <div id="snowflake-fields" class="hidden">
+                <input name="snowflake_account" placeholder="Account URL">
+                <textarea name="private_key_content" placeholder="Paste Private Key content here" rows="5"></textarea>
+                <div class="password-wrapper">
+                    <input name="private_key_passphrase" type="password" id="reg_sf_p" placeholder="Key Passphrase">
+                    <span class="toggle-icon" onclick="togglePassword('reg_sf_p')">👁️</span>
+                </div>
+            </div>
+
+            <input type="hidden" name="username" value="{{ username }}">
+            <button type="submit" style="margin-top:15px;">Save Connection</button>
+            <button type="button" onclick="closeRoleForm()" style="background:#475569; margin-top:10px;">Back</button>
+        </form>
+    </div>
+</div>
+
+<template id="tpl-db_to_db">
+    <h3>🔄 Database to Database Migration</h3>
+    <form method="post" action="/submit">
+        <div class="form-flex">
+            <div>
+                <h4>Source</h4>
+                <select name="source_db"><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option></select>
+                <input name="source_host" placeholder="Host"><input name="source_user" placeholder="User">
+                <div class="password-wrapper">
+                    <input name="source_password" type="password" id="src_p" placeholder="Password"><span class="toggle-icon" onclick="togglePassword('src_p')">👁️</span>
+                </div>
+                <input name="source_database" placeholder="DB Name">
+            </div>
+
+            <div class="form-group">
+                <label>Source</label>
+                <select id="source-db-type" name="source_db" onchange="toggleManualFields('source')">
+                    <option value="postgresql">PostgreSQL (Manual)</option>
+                    <option value="snowflake">Snowflake (Manual)</option>
+                    </select>
+
+                <div id="source-manual-fields"> <input name="source_host" placeholder="Host">
+                    <input name="source_user" placeholder="Username">
+                    <input name="source_password" type="password" placeholder="Password">
+                    <input name="source_db_name" placeholder="Database Name">
+                </div>
+            </div>
+
+            <div>
+                <h4>Target</h4>
+                <select name="target_db"><option value="snowflake">Snowflake</option><option value="postgresql">PostgreSQL</option></select>
+                <input name="target_host" placeholder="Host"><input name="target_user" placeholder="User">
+                <div class="password-wrapper">
+                    <input name="target_password" type="password" id="tgt_p" placeholder="Password"><span class="toggle-icon" onclick="togglePassword('tgt_p')">👁️</span>
+                </div>
+                <input name="target_database" placeholder="DB Name">
+            </div>
+        </div>
+        <input name="table_names" placeholder="Tables to migrate (comma separated)" style="margin-top:15px;">
+        <button type="submit">Execute Migration</button>
+    </form>
+</template>
+
+<template id="tpl-s3_to_db">
+    <h3>☁️ S3 Cloud to Database Load</h3>
+    <form id="load-s3-form">
+        <div class="form-flex">
+            <div>
+                <h4>Source (S3)</h4>
+                <select onchange="toggleRoleInput(this.value)">
+                    <option value="saved">Use Saved Connection</option>
+                    <option value="manual">Manual Entry</option>
+                </select>
+                <div id="saved-role-div"><select name="role_arn" class="role-dropdown"><option value="">-- Select Saved Role --</option></select></div>
+                <div id="manual-role-div" class="hidden"><input name="manual_role_arn" placeholder="Role ARN"><input name="manual_external_id" placeholder="External ID"></div>
+                <input name="bucket" placeholder="Bucket Name"><input name="file_key" placeholder="file_name.csv">
+            </div>
+            <div>
+                <h4>Target Database</h4>
+                <select name="target_db"><option value="snowflake">Snowflake</option><option value="postgresql">PostgreSQL</option></select>
+                <input name="target_host" placeholder="Host"><input name="target_database" placeholder="DB Name"><input name="target_user" placeholder="User">
+                <div class="password-wrapper">
+                    <input name="target_password" type="password" id="s3_tgt_p" placeholder="Password"><span class="toggle-icon" onclick="togglePassword('s3_tgt_p')">👁️</span>
+                </div>
+            </div>
+        </div>
+        <button type="submit">Start S3 Load</button>
+    </form>
+</template>
+
+<template id="tpl-local_file">
+    <h3>📁 Local File Upload</h3>
+    <form method="post" action="/upload" enctype="multipart/form-data">
+        <div class="form-flex">
+            <div style="padding: 20px; border: 1px dashed #38bdf8; text-align: center;">
+                <input type="file" name="file" required>
+            </div>
+            <div>
+                <select name="target_db"><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option></select>
+                <input name="target_host" placeholder="Host"><input name="target_database" placeholder="Database"><input name="table_name" placeholder="Table Name">
+                <button type="submit">Upload & Process</button>
+            </div>
+        </div>
+    </form>
+</template>
+
+<script>
+    function togglePassword(id) {
+        const input = document.getElementById(id);
+        input.type = input.type === "password" ? "text" : "password";
+    }
+
+    function toggleManualFields(prefix) {
+        const select = document.getElementById(`${prefix}-db-type`);
+        const fields = document.getElementById(`${prefix}-manual-fields`);
+        
+        // If user picks a saved connection, hide the manual inputs
+        if (select.value.startsWith('saved_')) {
+            fields.style.display = 'none';
+        } else {
+            fields.style.display = 'block';
+        }
+    }
+
+    function handleConnectionChange(prefix) {
+        const select = document.getElementById(`${prefix}-db-type`);
+        const fields = document.getElementById(`${prefix}-auth-fields`); // Wrap your host/user/pass in this div
+        
+        // If the user selects a "Saved" option (you'll need to flag these in the dropdown)
+        if (select.value.startsWith('saved_')) {
+            fields.style.display = 'none'; // ✅ Hide Host/User/Pass
+        } else {
+            fields.style.display = 'block'; // ✅ Show for "Other"
+        }
+    }
+
+    function openTask(type) {
+        const windowEl = document.getElementById('active-task-window');
+        const contentEl = document.getElementById('task-form-content');
+        contentEl.innerHTML = document.getElementById('tpl-' + type).innerHTML;
+        windowEl.classList.remove('hidden');
+        windowEl.scrollIntoView({ behavior: 'smooth' });
+        if (type === 's3_to_db') loadUserRoles();
+    }
+
+    function closeTask() { document.getElementById('active-task-window').classList.add('hidden'); }
+
+    function openAppPicker() { document.getElementById('appPickerModal').style.display = 'block'; }
+    function closeAppPicker() { document.getElementById('appPickerModal').style.display = 'none'; }
+
+    function openRoleForm(appName) {
+        closeAppPicker();
+        document.getElementById('modal-app-title').innerText = "Connect to " + appName;
+        document.getElementById('selected-app-type').value = appName;
+        const iam = document.getElementById('iam-fields'), db = document.getElementById('db-fields'), sf = document.getElementById('snowflake-fields');
+        iam.classList.add('hidden'); db.classList.add('hidden'); sf.classList.add('hidden');
+
+        if (appName === 'S3 Cloud') iam.classList.remove('hidden');
+        else if (appName === 'Snowflake') sf.classList.remove('hidden');
+        else db.classList.remove('hidden');
+
+        document.getElementById('roleModal').style.display = 'block';
+    }
+
+    function closeRoleForm() { document.getElementById('roleModal').style.display = 'none'; }
+
+    async function refreshConnectionGrid() {
+        const res = await fetch("/get-my-roles");
+        const roles = await res.json();
+        const grid = document.getElementById('connection-grid');
+        const addTile = grid.firstElementChild;
+        grid.innerHTML = ''; grid.appendChild(addTile);
+
+        roles.forEach(role => {
+            // Fallback to app_type if display_name isn't set yet
+            const title = role.display_name || role.app_type; 
+            const icon = role.app_type.toLowerCase().includes('postgres') ? '🐘' : '❄️';
+
+            const card = document.createElement("div");
+            card.className = "status-card";
+            card.innerHTML = `
+                <div style="font-size: 1.5rem;">${icon}</div>
+                <h3 style="margin:5px 0; color: white;">${title}</h3>
+                <div style="font-size: 0.8rem; color: #94a3b8;">${role.db_name || 'Cloud'}</div>
+                <span class="status-label status-online" style="font-size: 0.7rem;">● Connected</span>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    document.getElementById("add-role-form").onsubmit = async function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const response = await fetch("/add-role", { method: "POST", body: formData });
+        const result = await response.json();
+        
+        if (result.message) {
+                alert(result.message);
+                closeRoleForm(); // Closes the popup
+                location.reload(); // ✅ Simplest way to show the new connection icon
+            } else {
+                alert("Error: " + result.error);
+            }
+        };
+
+    function toggleRoleInput(val) {
+        document.getElementById('saved-role-div').classList.toggle('hidden', val === 'manual');
+        document.getElementById('manual-role-div').classList.toggle('hidden', val !== 'manual');
+    }
+
+    window.onload = refreshConnectionGrid;
+</script>
+</body>
+</html>
